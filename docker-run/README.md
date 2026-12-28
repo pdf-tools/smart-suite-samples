@@ -23,9 +23,9 @@ You can also use the root helper with the docker-run backend:
 
 2. Set required environment variables:
    ```bash
-   export PDFTOOLS_LICENSE_KEY="<SMARTST,V1,XXXXXXXXXXXXXXXXXXXX>"
-   export ENCRYPTION_KEY=$(../scripts/generate-encryption-key.sh)
-   export ORCHESTRATOR_JWT_SECRET=$(openssl rand -base64 64 | tr -d '\n')
+   export SMARTSUITE_LICENSE_KEY="<SMARTST,V1,XXXXXXXXXXXXXXXXXXXX>"
+   export SMARTSUITE_ENCRYPTION_KEY=$(../scripts/generate-encryption-key.sh)
+   export SMARTSUITE_JWT_SECRET=$(openssl rand -base64 64 | tr -d '\n')
    ```
 
 ## Usage

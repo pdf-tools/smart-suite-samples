@@ -141,15 +141,14 @@ For complete usage examples, refer to [api-examples/](api-examples/), which cove
 
 Configure all Smart Suite services through environment variables:
 
-| Variable                  | Required | Description                                                                                    |
-| ------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `PDFTOOLS_LICENSE_KEY`    | Yes      | Smart Suite license key (legacy Smart Redact keys also work)                                   |
-| `ENCRYPTION_KEY`          | Yes      | 32-byte Base64-encoded AES-256-GCM key                                                         |
-| `ORCHESTRATOR_JWT_SECRET` | Yes\*    | JWT signing secret (min 32 chars). \*Only for Orchestrator.                                    |
-| `VERSION`                 | No       | Image tag for the Job Manager, Orchestrator and HITL Web UI (default: `1.0.0`)                 |
-| `WORKER_VERSION`          | No       | Image tag for the Smart Redact Worker (default: `1.2.0`)                                       |
-| `HITL_WEB_PORT`           | No       | Host port for the HITL Web UI (default: `3000`)                                                |
-| `HITL_ORCHESTRATOR_URL`   | No       | Browser-facing Orchestrator API URL used by the HITL Web UI (default: `http://localhost:9983`) |
+| Variable                    | Required | Description                                                                    |
+| --------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `SMARTSUITE_LICENSE_KEY`    | Yes      | Smart Suite license key (legacy Smart Redact keys also work)                   |
+| `SMARTSUITE_ENCRYPTION_KEY` | Yes      | 32-byte Base64-encoded AES-256-GCM key                                         |
+| `SMARTSUITE_JWT_SECRET`     | Yes\*    | JWT signing secret (min 32 chars). \*Only for Orchestrator.                    |
+| `VERSION`                   | No       | Image tag for the Job Manager, Orchestrator and HITL Web UI (default: `2.0.0`) |
+| `WORKER_VERSION`            | No       | Image tag for the Smart Redact Worker (default: `2.0.0`)                       |
+| `HITL_WEB_PORT`             | No       | Host port for the HITL Web UI (default: `3000`)                                |
 
 > Smart Suite and each Worker are released independently and carry their own version numbers, so `VERSION` and
 > `WORKER_VERSION` are pinned separately and their `latest` tags are not a matched pair. For which Worker

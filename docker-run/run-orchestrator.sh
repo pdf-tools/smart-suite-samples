@@ -4,10 +4,10 @@
 # =============================================================================
 set -euo pipefail
 
-: "${PDFTOOLS_LICENSE_KEY:?Error: PDFTOOLS_LICENSE_KEY is not set}"
-: "${ORCHESTRATOR_JWT_SECRET:?Error: ORCHESTRATOR_JWT_SECRET is not set}"
+: "${SMARTSUITE_LICENSE_KEY:?Error: SMARTSUITE_LICENSE_KEY is not set}"
+: "${SMARTSUITE_JWT_SECRET:?Error: SMARTSUITE_JWT_SECRET is not set}"
 
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-2.0.0}"
 NETWORK="smart-suite-network"
 
 docker network inspect "$NETWORK" >/dev/null 2>&1 || \
@@ -20,12 +20,10 @@ docker run -d \
   --network "$NETWORK" \
   --restart unless-stopped \
   -p 9983:9983 \
-  -e "ManagerApi__BaseUrl=http://smart-suite-job-manager:9982/" \
-  -e "ManagerApi__PollingIntervalSeconds=3" \
-  -e "Database__DatabaseType=PostgreSql" \
-  -e "Database__ConnectionString=User ID=smartsuite;Password=smartsuite;Server=smart-suite-orchestrator-db;Port=5432;Database=smartsuite;Maximum Pool Size=50;Timeout=30;" \
-  -e "Jwt__SecretKey=${ORCHESTRATOR_JWT_SECRET}" \
-  -e "Licensing__LicenseKey=${PDFTOOLS_LICENSE_KEY}" \
+  -e "SMARTSUITE_MANAGER_URL=http://smart-suite-job-manager:9982/" \
+  -e "SMARTSUITE_ORCHESTRATOR_DATABASE_CONNECTION_STRING=User ID=smartsuite;Password=smartsuite;Server=smart-suite-orchestrator-db;Port=5432;Database=smartsuite;Maximum Pool Size=50;Timeout=30;" \
+  -e "SMARTSUITE_JWT_SECRET=${SMARTSUITE_JWT_SECRET}" \
+  -e "SMARTSUITE_LICENSE_KEY=${SMARTSUITE_LICENSE_KEY}" \
   -v smart-suite-logs:/app/logs \
   "pdftoolsag/smart-suite-orchestrator:${VERSION}"
 

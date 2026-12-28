@@ -3,7 +3,7 @@
 # =============================================================================
 # Usage:
 #   .\generate-encryption-key.ps1                       # prints the key
-#   $env:ENCRYPTION_KEY = (.\generate-encryption-key.ps1)  # sets env var
+#   $env:SMARTSUITE_ENCRYPTION_KEY = (.\generate-encryption-key.ps1)  # sets env var
 # =============================================================================
 $ErrorActionPreference = 'Stop'
 

@@ -4,7 +4,7 @@
 # =============================================================================
 # Usage:
 #   ./generate-encryption-key.sh                    # prints the key
-#   export ENCRYPTION_KEY=$(./generate-encryption-key.sh)  # sets env var
+#   export SMARTSUITE_ENCRYPTION_KEY=$(./generate-encryption-key.sh)  # sets env var
 # =============================================================================
 set -euo pipefail
 

@@ -8,10 +8,10 @@
 # =============================================================================
 set -euo pipefail
 
-: "${PDFTOOLS_LICENSE_KEY:?Error: PDFTOOLS_LICENSE_KEY is not set}"
-: "${ENCRYPTION_KEY:?Error: ENCRYPTION_KEY is not set}"
+: "${SMARTSUITE_LICENSE_KEY:?Error: SMARTSUITE_LICENSE_KEY is not set}"
+: "${SMARTSUITE_ENCRYPTION_KEY:?Error: SMARTSUITE_ENCRYPTION_KEY is not set}"
 
-WORKER_VERSION="${WORKER_VERSION:-1.2.0}"
+WORKER_VERSION="${WORKER_VERSION:-2.0.0}"
 NETWORK="smart-suite-network"
 
 docker network inspect "$NETWORK" >/dev/null 2>&1 || \
@@ -24,16 +24,15 @@ docker run -d \
   --network "$NETWORK" \
   --restart unless-stopped \
   --gpus all \
-  -e "ServiceCommunication__ServiceCommunicationType=RabbitMQ" \
-  -e "ServiceCommunication__Host=smart-suite-rabbitmq" \
-  -e "ServiceCommunication__Username=guest" \
-  -e "ServiceCommunication__Password=guest" \
-  -e "Licensing__LicenseKey=${PDFTOOLS_LICENSE_KEY}" \
-  -e "Encryption__EncryptionKey=${ENCRYPTION_KEY}" \
-  -e "Encryption__DekTokenTtlMinutes=1440" \
-  -e "FileStorage__FileStorageType=HostFileSystem" \
-  -e "FileStorage__FilesDirectoryPath=/app/storage_folder" \
-  -e "Inference__ExecutionProvider=Auto" \
+  -e "SMARTSUITE_MESSAGE_BROKER=RabbitMQ" \
+  -e "SMARTSUITE_RABBITMQ_HOST=smart-suite-rabbitmq" \
+  -e "SMARTSUITE_RABBITMQ_USERNAME=guest" \
+  -e "SMARTSUITE_RABBITMQ_PASSWORD=guest" \
+  -e "SMARTSUITE_MANAGER_URL=http://smart-suite-job-manager:9982/" \
+  -e "SMARTSUITE_LICENSE_KEY=${SMARTSUITE_LICENSE_KEY}" \
+  -e "SMARTSUITE_ENCRYPTION_KEY=${SMARTSUITE_ENCRYPTION_KEY}" \
+  -e "SMARTSUITE_STORAGE_TYPE=HostFileSystem" \
+  -e "SMARTSUITE_REDACT_INFERENCE_DEVICE=Auto" \
   -e "NVIDIA_VISIBLE_DEVICES=all" \
   -e "NVIDIA_DRIVER_CAPABILITIES=compute,utility" \
   -v smart-suite-storage:/app/storage_folder \

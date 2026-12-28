@@ -263,15 +263,6 @@ env_file_get() {
   fi
 }
 
-swagger_url_from_base() {
-  local url="${1%/}"
-  case "$url" in
-    */swagger) printf '%s\n' "$url" ;;
-    *://*/*) printf '%s\n' "$url" ;;
-    *) printf '%s/swagger\n' "$url" ;;
-  esac
-}
-
 write_env_file() {
   local target="$1"
   mkdir -p "$(dirname "$target")"
@@ -289,22 +280,21 @@ write_env_file() {
     echo '# ============================================================================='
     echo '# This file contains secrets. Do not commit it.'
     echo ''
-    echo "PDFTOOLS_LICENSE_KEY=${LICENSE_KEY}"
-    echo "ENCRYPTION_KEY=${encryption_key}"
+    echo "SMARTSUITE_LICENSE_KEY=${LICENSE_KEY}"
+    echo "SMARTSUITE_ENCRYPTION_KEY=${encryption_key}"
     if [ "$VARIANT" != "minimal" ]; then
       jwt_secret="$(generate_jwt_secret)"
-      echo "ORCHESTRATOR_JWT_SECRET=${jwt_secret}"
+      echo "SMARTSUITE_JWT_SECRET=${jwt_secret}"
     fi
     echo ''
     echo '# Optional settings'
     echo '# Smart Suite images (Job Manager, Orchestrator, HITL Web UI) share one version.'
     echo '# The Worker versions separately; see the version compatibility reference:'
     echo '# https://www.pdf-tools.com/docs/smart-suite/references/version-compatibility/'
-    echo '# VERSION=1.0.0'
-    echo '# WORKER_VERSION=1.2.0'
+    echo '# VERSION=2.0.0'
+    echo '# WORKER_VERSION=2.0.0'
     if [ "$VARIANT" != "minimal" ]; then
       echo '# HITL_WEB_PORT=3000'
-      echo '# HITL_ORCHESTRATOR_URL=http://localhost:9983'
     fi
   } > "$target"
 
@@ -339,15 +329,14 @@ cmd_compose_up() {
   require_compose_wait
   run_compose up -d --wait --wait-timeout "$TIMEOUT"
 
-  local hitl_web_port orchestrator_url
+  local hitl_web_port
 
   echo ""
   echo "Services are ready."
   if [ "$VARIANT" != "minimal" ]; then
     hitl_web_port="$(env_file_get "HITL_WEB_PORT" "3000")"
-    orchestrator_url="$(env_file_get "HITL_ORCHESTRATOR_URL" "http://localhost:9983")"
     echo "  HITL Web UI:      http://localhost:${hitl_web_port}"
-    echo "  Orchestrator API: $(swagger_url_from_base "$orchestrator_url")"
+    echo "  Orchestrator API: http://localhost:9983/swagger"
   fi
   echo "  Manager API:      http://localhost:9982/swagger"
 }
@@ -470,7 +459,7 @@ load_env_file() {
     value="${value%\'}"
     value="${value#\'}"
     case "$key" in
-      PDFTOOLS_LICENSE_KEY|ENCRYPTION_KEY|ORCHESTRATOR_JWT_SECRET|VERSION|WORKER_VERSION|HITL_WEB_PORT|HITL_ORCHESTRATOR_URL)
+      SMARTSUITE_LICENSE_KEY|SMARTSUITE_ENCRYPTION_KEY|SMARTSUITE_JWT_SECRET|VERSION|WORKER_VERSION|HITL_WEB_PORT)
         export "${key}=${value}"
         ;;
     esac
@@ -602,8 +591,8 @@ cmd_docker_run_logs() {
 cmd_docker_run_pull() {
   load_env_file
   require_docker
-  local version="${VERSION:-1.0.0}"
-  local worker_version="${WORKER_VERSION:-1.2.0}"
+  local version="${VERSION:-2.0.0}"
+  local worker_version="${WORKER_VERSION:-2.0.0}"
   docker pull postgres:15-alpine
   docker pull alpine:3
   docker pull rabbitmq:4-management-alpine
