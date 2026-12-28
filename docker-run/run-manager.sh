@@ -4,10 +4,10 @@
 # =============================================================================
 set -euo pipefail
 
-: "${PDFTOOLS_LICENSE_KEY:?Error: PDFTOOLS_LICENSE_KEY is not set}"
-: "${ENCRYPTION_KEY:?Error: ENCRYPTION_KEY is not set}"
+: "${SMARTSUITE_LICENSE_KEY:?Error: SMARTSUITE_LICENSE_KEY is not set}"
+: "${SMARTSUITE_ENCRYPTION_KEY:?Error: SMARTSUITE_ENCRYPTION_KEY is not set}"
 
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-2.0.0}"
 NETWORK="smart-suite-network"
 
 docker network inspect "$NETWORK" >/dev/null 2>&1 || \
@@ -20,17 +20,14 @@ docker run -d \
   --network "$NETWORK" \
   --restart unless-stopped \
   -p 9982:9982 \
-  -e "ServiceCommunication__ServiceCommunicationType=RabbitMQ" \
-  -e "ServiceCommunication__Host=smart-suite-rabbitmq" \
-  -e "ServiceCommunication__Username=guest" \
-  -e "ServiceCommunication__Password=guest" \
-  -e "Database__DatabaseType=PostgreSql" \
-  -e "Database__ConnectionString=User ID=smartsuite;Password=smartsuite;Server=smart-suite-job-manager-db;Port=5432;Database=smartsuite;Maximum Pool Size=50;Timeout=30;" \
-  -e "FileStorage__FileStorageType=HostFileSystem" \
-  -e "FileStorage__FilesDirectoryPath=/app/storage_folder" \
-  -e "Encryption__EncryptionKey=${ENCRYPTION_KEY}" \
-  -e "Encryption__DekTokenTtlMinutes=1440" \
-  -e "Licensing__LicenseKey=${PDFTOOLS_LICENSE_KEY}" \
+  -e "SMARTSUITE_MESSAGE_BROKER=RabbitMQ" \
+  -e "SMARTSUITE_RABBITMQ_HOST=smart-suite-rabbitmq" \
+  -e "SMARTSUITE_RABBITMQ_USERNAME=guest" \
+  -e "SMARTSUITE_RABBITMQ_PASSWORD=guest" \
+  -e "SMARTSUITE_MANAGER_DATABASE_CONNECTION_STRING=User ID=smartsuite;Password=smartsuite;Server=smart-suite-job-manager-db;Port=5432;Database=smartsuite;Maximum Pool Size=50;Timeout=30;" \
+  -e "SMARTSUITE_STORAGE_TYPE=HostFileSystem" \
+  -e "SMARTSUITE_ENCRYPTION_KEY=${SMARTSUITE_ENCRYPTION_KEY}" \
+  -e "SMARTSUITE_LICENSE_KEY=${SMARTSUITE_LICENSE_KEY}" \
   -v smart-suite-storage:/app/storage_folder \
   -v smart-suite-logs:/app/logs \
   "pdftoolsag/smart-suite-job-manager:${VERSION}"

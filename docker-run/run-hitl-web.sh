@@ -4,10 +4,9 @@
 # =============================================================================
 set -euo pipefail
 
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-2.0.0}"
 NETWORK="smart-suite-network"
 HITL_WEB_PORT="${HITL_WEB_PORT:-3000}"
-HITL_ORCHESTRATOR_URL="${HITL_ORCHESTRATOR_URL:-http://localhost:9983}"
 
 docker network inspect "$NETWORK" >/dev/null 2>&1 || \
   docker network create "$NETWORK"
@@ -18,8 +17,7 @@ docker run -d \
   --network "$NETWORK" \
   --restart unless-stopped \
   -p "${HITL_WEB_PORT}:8080" \
-  -e "ORCHESTRATOR_HOST=smart-suite-orchestrator" \
-  -e "VITE_API_URL=${HITL_ORCHESTRATOR_URL}" \
+  -e "SMARTSUITE_ORCHESTRATOR_URL=http://smart-suite-orchestrator:9983" \
   --health-cmd 'wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1' \
   --health-interval 10s \
   --health-timeout 10s \

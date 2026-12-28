@@ -63,9 +63,9 @@ docker compose up -d --wait
 
 | Variable | How to generate | Description |
 |----------|----------------|-------------|
-| `PDFTOOLS_LICENSE_KEY` | See the [Smart Suite licensing docs](https://www.pdf-tools.com/docs/licenses/products/smart-suite-license/) | Smart Suite license key (legacy Smart Redact keys also work) |
-| `ENCRYPTION_KEY` | `../../scripts/generate-encryption-key.sh` | AES-256-GCM file encryption key |
-| `ORCHESTRATOR_JWT_SECRET` | `openssl rand -base64 64 \| tr -d '\n'` | JWT signing secret (not needed for minimal) |
+| `SMARTSUITE_LICENSE_KEY` | See the [Smart Suite licensing docs](https://www.pdf-tools.com/docs/licenses/products/smart-suite-license/) | Smart Suite license key (legacy Smart Redact keys also work) |
+| `SMARTSUITE_ENCRYPTION_KEY` | `../../scripts/generate-encryption-key.sh` | AES-256-GCM file encryption key |
+| `SMARTSUITE_JWT_SECRET` | `openssl rand -base64 64 \| tr -d '\n'` | JWT signing secret (not needed for minimal) |
 
 If the Docker Hub images are private, run `docker login` with an account that can pull from `pdftoolsag` before starting the stack.
 
@@ -76,9 +76,8 @@ The CPU and GPU full-stack variants start the human-in-the-loop review UI at `ht
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `HITL_WEB_PORT` | `3000` | Host port mapped to the HITL Web UI container |
-| `HITL_ORCHESTRATOR_URL` | `http://localhost:9983` | Browser-facing Orchestrator API URL |
 
-When the stack is exposed through a remote host or reverse proxy, set `HITL_ORCHESTRATOR_URL` to the externally reachable Orchestrator URL. The HITL Web UI talks to the Manager only indirectly, through the Orchestrator.
+The HITL Web UI proxies its API calls (`/v1/`) to the Orchestrator set in `SMARTSUITE_ORCHESTRATOR_URL`, so the browser only needs to reach the HITL Web UI. The HITL Web UI talks to the Manager only indirectly, through the Orchestrator.
 
 ### Default login
 
