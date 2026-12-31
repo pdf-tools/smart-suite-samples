@@ -108,6 +108,10 @@ smart-suite-samples/
 │
 ├── docker-run/              # Individual docker run scripts
 │
+├── secret-stores/           # Secrets from a secret store
+│   ├── vault-agent/         #   HashiCorp Vault, Docker Compose
+│   └── kubernetes-external-secrets/  #   External Secrets Operator, Kubernetes
+│
 ├── api-examples/            # API usage examples
 │   ├── curl/                #   Shell scripts (step-by-step)
 │   ├── python/              #   Python examples
@@ -124,6 +128,7 @@ smart-suite-samples/
 | [Docker Compose (GPU)](docker-compose/gpu/)         | Production with GPU acceleration     | [Guide](docker-compose/README.md) |
 | [Docker Compose (Minimal)](docker-compose/minimal/) | API-only usage without Orchestrator  | [Guide](docker-compose/README.md) |
 | [Docker Run](docker-run/)                           | Manual control over each container   | [Guide](docker-run/README.md)     |
+| [Secret stores](secret-stores/)                     | Secrets kept in Vault or a cloud secret store | [Guide](secret-stores/README.md) |
 
 ## API examples
 
