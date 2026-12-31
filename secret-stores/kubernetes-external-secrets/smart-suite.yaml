@@ -1,0 +1,295 @@
+# =============================================================================
+# Smart Suite - minimal stack (Manager + Worker) on Kubernetes
+# =============================================================================
+# The Manager and the Worker read their secrets from the Kubernetes Secret
+# smart-suite-secrets, which External Secrets Operator keeps in sync with the
+# secret store (external-secret.yaml). The Secret is mounted as files, one per
+# key, and each service reads them through <NAME>_FILE. Everything else is a
+# plain environment variable.
+#
+# RabbitMQ and PostgreSQL run with demo credentials and no persistence, for this
+# sample only.
+# =============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: smart-suite
+---
+# Files shared by the Manager and the Worker. ReadWriteOnce works here because
+# kind runs a single node; with several nodes use ReadWriteMany storage or S3.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: smart-suite-storage
+  namespace: smart-suite
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+# -----------------------------------------------------------------------------
+# PostgreSQL - Manager database
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-suite-job-manager-db
+  namespace: smart-suite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smart-suite-job-manager-db
+  template:
+    metadata:
+      labels:
+        app: smart-suite-job-manager-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          env:
+            - name: POSTGRES_USER
+              value: smartsuite
+            - name: POSTGRES_PASSWORD
+              value: smartsuite
+            - name: POSTGRES_DB
+              value: smartsuite
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "smartsuite"]
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smart-suite-job-manager-db
+  namespace: smart-suite
+spec:
+  selector:
+    app: smart-suite-job-manager-db
+  ports:
+    - port: 5432
+---
+# -----------------------------------------------------------------------------
+# RabbitMQ - Message broker for Manager <-> Worker communication
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-suite-rabbitmq
+  namespace: smart-suite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smart-suite-rabbitmq
+  template:
+    metadata:
+      labels:
+        app: smart-suite-rabbitmq
+    spec:
+      securityContext:
+        # The image's rabbitmq user, so it owns its data directory
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4-management-alpine
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              value: guest
+            - name: RABBITMQ_DEFAULT_PASS
+              value: guest
+          ports:
+            - containerPort: 5672
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+            periodSeconds: 10
+            timeoutSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smart-suite-rabbitmq
+  namespace: smart-suite
+spec:
+  selector:
+    app: smart-suite-rabbitmq
+  ports:
+    - port: 5672
+---
+# -----------------------------------------------------------------------------
+# Manager - Client-facing API for files and jobs
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-suite-job-manager
+  namespace: smart-suite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smart-suite-job-manager
+  template:
+    metadata:
+      labels:
+        app: smart-suite-job-manager
+    spec:
+      securityContext:
+        # The secret files are group-readable (defaultMode 0440) by the Smart Suite group
+        fsGroup: 1654
+      containers:
+        - name: manager
+          image: pdftoolsag/smart-suite-job-manager:2.0.0
+          env:
+            - name: SMARTSUITE_MESSAGE_BROKER
+              value: RabbitMQ
+            - name: SMARTSUITE_RABBITMQ_HOST
+              value: smart-suite-rabbitmq
+            - name: SMARTSUITE_RABBITMQ_USERNAME
+              value: guest
+            - name: SMARTSUITE_STORAGE_TYPE
+              value: HostFileSystem
+            - name: SMARTSUITE_LICENSE_KEY_FILE
+              value: /run/secrets/smart-suite/license_key
+            - name: SMARTSUITE_ENCRYPTION_KEY_FILE
+              value: /run/secrets/smart-suite/encryption_key
+            - name: SMARTSUITE_RABBITMQ_PASSWORD_FILE
+              value: /run/secrets/smart-suite/rabbitmq_password
+            - name: SMARTSUITE_MANAGER_DATABASE_CONNECTION_STRING_FILE
+              value: /run/secrets/smart-suite/manager_database_connection_string
+          ports:
+            - containerPort: 9982
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/smart-suite
+              readOnly: true
+            - name: storage
+              mountPath: /app/storage_folder
+            - name: logs
+              mountPath: /app/logs
+          startupProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 9982
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 9982
+            periodSeconds: 10
+      volumes:
+        - name: secrets
+          secret:
+            secretName: smart-suite-secrets
+            defaultMode: 0440
+        - name: storage
+          persistentVolumeClaim:
+            claimName: smart-suite-storage
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smart-suite-job-manager
+  namespace: smart-suite
+spec:
+  selector:
+    app: smart-suite-job-manager
+  ports:
+    - port: 9982
+---
+# -----------------------------------------------------------------------------
+# Worker - PII detection and redaction engine (CPU)
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-redact-worker
+  namespace: smart-suite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smart-redact-worker
+  template:
+    metadata:
+      labels:
+        app: smart-redact-worker
+    spec:
+      securityContext:
+        fsGroup: 1654
+      containers:
+        - name: worker
+          image: pdftoolsag/smart-redact-worker:2.0.0
+          env:
+            - name: SMARTSUITE_MESSAGE_BROKER
+              value: RabbitMQ
+            - name: SMARTSUITE_RABBITMQ_HOST
+              value: smart-suite-rabbitmq
+            - name: SMARTSUITE_RABBITMQ_USERNAME
+              value: guest
+            - name: SMARTSUITE_MANAGER_URL
+              value: http://smart-suite-job-manager:9982/
+            - name: SMARTSUITE_STORAGE_TYPE
+              value: HostFileSystem
+            - name: SMARTSUITE_LICENSE_KEY_FILE
+              value: /run/secrets/smart-suite/license_key
+            - name: SMARTSUITE_ENCRYPTION_KEY_FILE
+              value: /run/secrets/smart-suite/encryption_key
+            - name: SMARTSUITE_RABBITMQ_PASSWORD_FILE
+              value: /run/secrets/smart-suite/rabbitmq_password
+          ports:
+            - containerPort: 4885
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/smart-suite
+              readOnly: true
+            - name: storage
+              mountPath: /app/storage_folder
+            - name: logs
+              mountPath: /app/logs
+          startupProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 4885
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 4885
+            periodSeconds: 10
+      volumes:
+        - name: secrets
+          secret:
+            secretName: smart-suite-secrets
+            defaultMode: 0440
+            # Only the secrets the Worker reads
+            items:
+              - key: license_key
+                path: license_key
+              - key: encryption_key
+                path: encryption_key
+              - key: rabbitmq_password
+                path: rabbitmq_password
+        - name: storage
+          persistentVolumeClaim:
+            claimName: smart-suite-storage
+        - name: logs
+          emptyDir: {}

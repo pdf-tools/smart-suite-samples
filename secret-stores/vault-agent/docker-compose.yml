@@ -1,0 +1,238 @@
+# =============================================================================
+# Smart Suite - secrets from HashiCorp Vault (Vault Agent)
+# =============================================================================
+# The minimal stack (Manager + Worker), with its secrets kept in Vault instead of
+# environment variables. Vault Agent writes each secret to a file on a shared
+# volume, and the services read the files through <NAME>_FILE.
+#
+# Usage:
+#   cp .env.example .env    # fill in the license and encryption keys
+#   docker compose up -d --wait
+#
+# Services:
+#   - Manager API: http://localhost:9982  (Swagger: http://localhost:9982/swagger)
+#   - Vault UI:    http://localhost:8200  (token: root)
+# =============================================================================
+
+name: smart-suite-vault
+
+services:
+  # ---------------------------------------------------------------------------
+  # Vault in dev mode: in memory, unsealed, root token "root". For this sample
+  # only; it loses every secret when it stops, and vault-init stores them again.
+  # ---------------------------------------------------------------------------
+  vault:
+    image: hashicorp/vault:2.2
+    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: root
+      VAULT_ADDR: http://127.0.0.1:8200
+    cap_add:
+      - IPC_LOCK
+    ports:
+      - "127.0.0.1:8200:8200"
+    networks:
+      - smart-suite-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # vault-init - stores the secrets in Vault and creates the agent's AppRole.
+  # Stands in for the operator. Runs once, exits.
+  # ---------------------------------------------------------------------------
+  vault-init:
+    image: hashicorp/vault:2.2
+    # root, to hand the AppRole files to the Smart Suite user
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/vault-init.sh"]
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: root
+      SMARTSUITE_LICENSE_KEY: "${SMARTSUITE_LICENSE_KEY:?set SMARTSUITE_LICENSE_KEY in .env}"
+      SMARTSUITE_ENCRYPTION_KEY: "${SMARTSUITE_ENCRYPTION_KEY:?set SMARTSUITE_ENCRYPTION_KEY in .env}"
+    volumes:
+      - ./vault-init.sh:/vault-init.sh:ro
+      - approle:/vault/approle
+    networks:
+      - smart-suite-network
+    depends_on:
+      vault:
+        condition: service_healthy
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Vault Agent - writes each secret to /run/secrets/smart-suite/<name>, see
+  # vault-agent.hcl. Runs as the Smart Suite user, so the services can read the
+  # files. Healthy once every file is written.
+  # ---------------------------------------------------------------------------
+  vault-agent:
+    image: hashicorp/vault:2.2
+    user: "1654:1654"
+    command: ["agent", "-config=/vault/config/vault-agent.hcl"]
+    volumes:
+      - ./vault-agent.hcl:/vault/config/vault-agent.hcl:ro
+      - approle:/vault/approle:ro
+      - secrets:/run/secrets/smart-suite
+    networks:
+      - smart-suite-network
+    restart: unless-stopped
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
+      smart-suite-storage-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - >-
+          cd /run/secrets/smart-suite &&
+          test -s license_key && test -s encryption_key &&
+          test -s rabbitmq_password && test -s manager_database_connection_string
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # Storage init - chowns the shared volumes to the app user (UID/GID 1654), so
+  # the non-root containers can write to them. Runs once on startup, exits.
+  # ---------------------------------------------------------------------------
+  smart-suite-storage-init:
+    image: alpine:3
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 1654:1654 /app/storage_folder /app/logs /run/secrets/smart-suite && chmod -R u+rwX,g+rwX /app/storage_folder /app/logs && chmod 0700 /run/secrets/smart-suite"]
+    volumes:
+      - storage:/app/storage_folder
+      - logs:/app/logs
+      - secrets:/run/secrets/smart-suite
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # RabbitMQ - Message broker for Manager <-> Worker communication
+  # ---------------------------------------------------------------------------
+  smart-suite-rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    expose:
+      - "5672"
+    networks:
+      - smart-suite-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Manager - Client-facing API for files and jobs. Secrets come from files,
+  # everything else from plain environment variables.
+  # ---------------------------------------------------------------------------
+  smart-suite-job-manager:
+    image: pdftoolsag/smart-suite-job-manager:${VERSION:-2.0.0}
+    ports:
+      - "9982:9982"
+    environment:
+      SMARTSUITE_MESSAGE_BROKER: "RabbitMQ"
+      SMARTSUITE_RABBITMQ_HOST: "smart-suite-rabbitmq"
+      SMARTSUITE_RABBITMQ_USERNAME: "guest"
+      SMARTSUITE_STORAGE_TYPE: "HostFileSystem"
+      SMARTSUITE_LICENSE_KEY_FILE: /run/secrets/smart-suite/license_key
+      SMARTSUITE_ENCRYPTION_KEY_FILE: /run/secrets/smart-suite/encryption_key
+      SMARTSUITE_RABBITMQ_PASSWORD_FILE: /run/secrets/smart-suite/rabbitmq_password
+      SMARTSUITE_MANAGER_DATABASE_CONNECTION_STRING_FILE: /run/secrets/smart-suite/manager_database_connection_string
+    volumes:
+      - storage:/app/storage_folder
+      - logs:/app/logs
+      - secrets:/run/secrets/smart-suite:ro
+    networks:
+      - smart-suite-network
+    restart: unless-stopped
+    depends_on:
+      vault-agent:
+        condition: service_healthy
+      smart-suite-job-manager-db:
+        condition: service_healthy
+      smart-suite-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9982/healthz/ready"]
+      interval: 10s
+      timeout: 15s
+      start_period: 30s
+      retries: 30
+
+  # ---------------------------------------------------------------------------
+  # Worker - PII detection and redaction engine (CPU)
+  # ---------------------------------------------------------------------------
+  smart-redact-worker:
+    image: pdftoolsag/smart-redact-worker:${WORKER_VERSION:-2.0.0}
+    expose:
+      - "4885"
+    environment:
+      SMARTSUITE_MESSAGE_BROKER: "RabbitMQ"
+      SMARTSUITE_RABBITMQ_HOST: "smart-suite-rabbitmq"
+      SMARTSUITE_RABBITMQ_USERNAME: "guest"
+      SMARTSUITE_MANAGER_URL: "http://smart-suite-job-manager:9982/"
+      SMARTSUITE_STORAGE_TYPE: "HostFileSystem"
+      SMARTSUITE_LICENSE_KEY_FILE: /run/secrets/smart-suite/license_key
+      SMARTSUITE_ENCRYPTION_KEY_FILE: /run/secrets/smart-suite/encryption_key
+      SMARTSUITE_RABBITMQ_PASSWORD_FILE: /run/secrets/smart-suite/rabbitmq_password
+    volumes:
+      - storage:/app/storage_folder
+      - logs:/app/logs
+      - secrets:/run/secrets/smart-suite:ro
+    networks:
+      - smart-suite-network
+    restart: unless-stopped
+    depends_on:
+      vault-agent:
+        condition: service_healthy
+      smart-suite-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4885/healthz/ready"]
+      interval: 10s
+      timeout: 30s
+      start_period: 60s
+      retries: 30
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL - Manager database
+  # ---------------------------------------------------------------------------
+  smart-suite-job-manager-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: smartsuite
+      POSTGRES_PASSWORD: smartsuite
+      POSTGRES_DB: smartsuite
+      TZ: UTC
+    expose:
+      - "5432"
+    volumes:
+      - pgdata-manager:/var/lib/postgresql/data
+    networks:
+      - smart-suite-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "smartsuite"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  storage:
+  logs:
+  secrets:
+  approle:
+  pgdata-manager:
+
+networks:
+  smart-suite-network:
+    driver: bridge
